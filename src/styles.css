@@ -290,10 +290,14 @@ button:disabled {
 .battle-box,
 .arena-panel,
 .arena-opponent-card,
+.expedition-panel,
+.expedition-card,
+.expedition-log-card,
 .result-panel,
 .equipment-item,
 .equipment-empty-slot,
 .highlight-box,
+.overflow-box,
 .auto-stop-notice {
   border-radius: var(--radius-md);
 }
@@ -447,6 +451,7 @@ button:disabled {
 .enemy-stats span,
 .arena-status-grid span,
 .arena-opponent-stats span,
+.expedition-info-grid span,
 .result-summary span,
 .reward-box div {
   display: grid;
@@ -464,6 +469,7 @@ button:disabled {
 
 .enemy-stats small,
 .arena-status-grid small,
+.expedition-info-grid small,
 .result-summary small,
 .reward-box small {
   color: var(--muted);
@@ -533,6 +539,203 @@ button:disabled {
 .arena-opponent-card p,
 .arena-result-opponent {
   margin: 0;
+}
+
+.expedition-list {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 4px;
+}
+
+.expedition-card {
+  display: grid;
+  gap: 7px;
+  min-height: 0;
+  border: 1px solid rgba(174, 184, 202, 0.16);
+  padding: 12px;
+  color: var(--text);
+  background: rgba(10, 18, 36, 0.86);
+  text-align: left;
+}
+
+.expedition-card.is-selected {
+  border-color: rgba(255, 216, 90, 0.72);
+  background: linear-gradient(180deg, rgba(56, 45, 18, 0.88), rgba(11, 20, 36, 0.94));
+}
+
+.expedition-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.expedition-card-head strong {
+  color: var(--gold);
+  font-size: 1rem;
+}
+
+.expedition-card-head small,
+.expedition-card > span:not(.expedition-card-head):not(.expedition-tags):not(.expedition-warning) {
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.expedition-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.expedition-tags small {
+  border: 1px solid rgba(174, 184, 202, 0.15);
+  border-radius: 999px;
+  padding: 3px 8px;
+  color: #dbe4f2;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.expedition-warning {
+  color: var(--red);
+  font-size: 0.8rem;
+  font-weight: 900;
+}
+
+.expedition-panel {
+  display: grid;
+  gap: 12px;
+  border: 1px solid rgba(255, 216, 90, 0.28);
+  padding: 12px;
+  background: var(--panel-soft);
+}
+
+.expedition-progress-main {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+}
+
+.expedition-progress-main strong {
+  color: var(--gold);
+  font-size: 1.2rem;
+}
+
+.expedition-progress-main span {
+  color: #dbe4f2;
+  font-weight: 900;
+}
+
+.expedition-progress-bar {
+  height: 13px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  background: rgba(3, 6, 14, 0.85);
+}
+
+.expedition-progress-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--blue), var(--green));
+  transition: width 180ms ease;
+}
+
+.expedition-info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.expedition-latest-log {
+  display: grid;
+  gap: 7px;
+}
+
+.expedition-latest-log > strong {
+  color: var(--gold);
+  font-size: 0.9rem;
+}
+
+.expedition-event {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  border: 1px solid rgba(174, 184, 202, 0.14);
+  border-radius: var(--radius-sm);
+  padding: 7px 9px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.expedition-event small {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+.expedition-event span {
+  color: #dbe4f2;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.expedition-detail-list {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 6px;
+}
+
+.expedition-log-card {
+  display: grid;
+  gap: 5px;
+  border: 1px solid rgba(174, 184, 202, 0.16);
+  padding: 11px;
+  background: rgba(10, 18, 36, 0.82);
+}
+
+.expedition-log-card strong {
+  color: var(--gold);
+}
+
+.expedition-log-card span {
+  color: #dbe4f2;
+  font-size: 0.84rem;
+}
+
+.event-battle,
+.event-battleResult {
+  border-color: rgba(88, 167, 255, 0.34);
+  background: rgba(18, 45, 82, 0.38);
+}
+
+.event-treasure,
+.event-equipment {
+  border-color: rgba(255, 216, 90, 0.38);
+  background: rgba(69, 54, 19, 0.36);
+}
+
+.event-levelUp {
+  border-color: rgba(207, 140, 255, 0.5);
+  background: rgba(61, 33, 83, 0.42);
+}
+
+.event-complete {
+  border-color: rgba(110, 231, 168, 0.45);
+  background: rgba(20, 63, 50, 0.42);
+}
+
+.event-start,
+.event-move,
+.event-floor {
+  border-color: rgba(174, 184, 202, 0.14);
 }
 
 .equipment-list {
@@ -697,6 +900,43 @@ button:disabled {
   background: rgba(19, 67, 49, 0.5);
 }
 
+.overflow-box {
+  display: grid;
+  gap: 8px;
+  border: 1px solid rgba(255, 173, 94, 0.42);
+  padding: 10px;
+  background: rgba(69, 43, 22, 0.42);
+}
+
+.overflow-box strong {
+  color: #ffd9aa;
+  font-size: 0.9rem;
+}
+
+.overflow-item {
+  display: grid;
+  gap: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 8px;
+}
+
+.overflow-item span {
+  color: var(--text);
+  font-weight: 900;
+}
+
+.overflow-item div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.overflow-item button {
+  min-height: 42px;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+}
+
 .treasure-box {
   border-color: rgba(255, 216, 90, 0.6);
   background: linear-gradient(180deg, rgba(73, 57, 17, 0.8), rgba(32, 28, 18, 0.88));
@@ -817,6 +1057,7 @@ button:disabled {
   .equipment-item.has-action,
   .arena-status-grid,
   .arena-opponent-stats,
+  .expedition-info-grid,
   .result-summary,
   .reward-box {
     grid-template-columns: 1fr;

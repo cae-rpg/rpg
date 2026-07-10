@@ -6,9 +6,15 @@ import { ArenaView } from "./components/ArenaView";
 import { BattleResultPanel } from "./components/BattleResultPanel";
 import { BattleView } from "./components/BattleView";
 import { EquipmentList } from "./components/EquipmentList";
+import { ExpeditionDetailView } from "./components/ExpeditionDetailView";
+import { ExpeditionLogView } from "./components/ExpeditionLogView";
+import { ExpeditionProgressView } from "./components/ExpeditionProgressView";
+import { ExpeditionResultView } from "./components/ExpeditionResultView";
+import { ExpeditionSelectView } from "./components/ExpeditionSelectView";
 import { StatusPanel } from "./components/StatusPanel";
 import { TextWindow } from "./components/TextWindow";
 import { ToastContainer } from "./components/ToastContainer";
+import { expeditionAreas } from "./data/expeditionAreas";
 import { innCost, createInitialState, gameReducer } from "./game/reducer";
 import { loadGame } from "./game/storage";
 import type { Action, GameState } from "./game/types";
@@ -16,6 +22,8 @@ import type { Action, GameState } from "./game/types";
 function App() {
   const [state, dispatch] = useReducer(gameReducer, undefined, createInitialState);
   const [name, setName] = useState("");
+  const [selectedAreaId, setSelectedAreaId] = useState(expeditionAreas[0]?.id ?? "");
+  const [now, setNow] = useState(Date.now());
   const autoBusyRef = useRef(false);
   const processingRef = useRef(false);
   const title = useMemo(() => getScreenTitle(state.screen), [state.screen]);
@@ -46,6 +54,20 @@ function App() {
     };
   }, [state]);
 
+  useEffect(() => {
+    if (state.screen !== "expeditionProgress") {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [state.screen]);
+
   const runAction = (actionName: string, action: Action, options?: { processing?: boolean }) => {
     const shouldProcess = options?.processing ?? true;
     if (shouldProcess) {
@@ -67,7 +89,7 @@ function App() {
     }
   };
 
-  const choices = buildChoices(state, {
+  const handlers: Handlers = {
     start: () => runAction("START_GAME", { type: "START_GAME", name }),
     load: () => {
       const loaded = loadGame();
@@ -77,6 +99,16 @@ function App() {
     },
     town: () => runAction("GO_TOWN", { type: "GO_TOWN" }),
     forest: () => runAction("GO_FOREST", { type: "GO_FOREST" }),
+    expeditionSelect: () => runAction("GO_EXPEDITION_SELECT", { type: "GO_EXPEDITION_SELECT" }),
+    startExpedition: () => runAction("START_EXPEDITION", { type: "START_EXPEDITION", areaId: selectedAreaId }),
+    claimExpedition: () => runAction("CLAIM_EXPEDITION_RESULT", { type: "CLAIM_EXPEDITION_RESULT" }),
+    expeditionLog: () => runAction("GO_EXPEDITION_LOG", { type: "GO_EXPEDITION_LOG" }),
+    expeditionResult: () => runAction("GO_EXPEDITION_RESULT", { type: "GO_EXPEDITION_RESULT" }),
+    expeditionDetail: () => runAction("GO_EXPEDITION_DETAIL", { type: "GO_EXPEDITION_DETAIL" }),
+    repeatExpedition: () => runAction("REPEAT_EXPEDITION", { type: "REPEAT_EXPEDITION" }),
+    keepOverflow: (id) => runAction("KEEP_OVERFLOW_EQUIPMENT", { type: "KEEP_OVERFLOW_EQUIPMENT", id }),
+    sellOverflow: (id) => runAction("SELL_OVERFLOW_EQUIPMENT", { type: "SELL_OVERFLOW_EQUIPMENT", id }),
+    discardOverflow: (id) => runAction("DISCARD_OVERFLOW_EQUIPMENT", { type: "DISCARD_OVERFLOW_EQUIPMENT", id }),
     explore: () => runAction(state.screen === "battleResult" ? "CONTINUE_EXPLORE" : "EXPLORE", { type: "EXPLORE" }),
     fight: () => runAction("FIGHT", { type: "FIGHT_ENCOUNTER" }),
     run: () => runAction("RUN_ENCOUNTER", { type: "RUN_ENCOUNTER" }),
@@ -96,7 +128,8 @@ function App() {
         runAction("RESET_GAME", { type: "RESET_GAME" });
       }
     },
-  });
+  };
+  const choices = buildChoices(state, handlers, now, selectedAreaId);
 
   return (
     <main className="app-shell">
@@ -111,7 +144,9 @@ function App() {
           state.screen !== "equipment" &&
           state.screen !== "settings" &&
           state.screen !== "arena" &&
-          state.screen !== "arenaResult" && (
+          state.screen !== "arenaResult" &&
+          state.screen !== "town" &&
+          !state.screen.startsWith("expedition") && (
             <AutoSummary auto={state.auto} onOpenSettings={() => dispatch({ type: "OPEN_SETTINGS" })} />
         )}
 
@@ -145,6 +180,35 @@ function App() {
           <ArenaResultPanel result={state.arena.lastResult} />
         )}
 
+        {state.screen === "expeditionSelect" && (
+          <ExpeditionSelectView
+            onSelect={setSelectedAreaId}
+            player={state.player}
+            selectedAreaId={selectedAreaId}
+          />
+        )}
+
+        {state.screen === "expeditionProgress" && state.expedition.active && (
+          <ExpeditionProgressView active={state.expedition.active} now={now} />
+        )}
+
+        {state.screen === "expeditionLog" && state.expedition.active && (
+          <ExpeditionLogView active={state.expedition.active} now={now} />
+        )}
+
+        {state.screen === "expeditionResult" && state.expedition.lastResult && (
+          <ExpeditionResultView
+            onDiscardOverflow={handlers.discardOverflow}
+            onKeepOverflow={handlers.keepOverflow}
+            onSellOverflow={handlers.sellOverflow}
+            result={state.expedition.lastResult}
+          />
+        )}
+
+        {state.screen === "expeditionDetail" && state.expedition.lastResult && (
+          <ExpeditionDetailView result={state.expedition.lastResult} />
+        )}
+
         {state.screen === "inn" && <p className="note">宿屋料金: {innCost}G</p>}
 
         {state.screen === "settings" && (
@@ -173,6 +237,16 @@ type Handlers = {
   load: () => void;
   town: () => void;
   forest: () => void;
+  expeditionSelect: () => void;
+  startExpedition: () => void;
+  claimExpedition: () => void;
+  expeditionLog: () => void;
+  expeditionResult: () => void;
+  expeditionDetail: () => void;
+  repeatExpedition: () => void;
+  keepOverflow: (id: string) => void;
+  sellOverflow: (id: string) => void;
+  discardOverflow: (id: string) => void;
   explore: () => void;
   fight: () => void;
   run: () => void;
@@ -190,7 +264,12 @@ type Handlers = {
   reset: () => void;
 };
 
-function buildChoices(state: ReturnType<typeof createInitialState>, handlers: Handlers): ActionChoice[] {
+function buildChoices(
+  state: ReturnType<typeof createInitialState>,
+  handlers: Handlers,
+  now = Date.now(),
+  selectedAreaId = expeditionAreas[0]?.id ?? "",
+): ActionChoice[] {
   switch (state.screen) {
     case "title":
       return [
@@ -199,11 +278,55 @@ function buildChoices(state: ReturnType<typeof createInitialState>, handlers: Ha
       ];
     case "town":
       return [
-        { label: "森へ行く", onClick: handlers.forest, variant: "primary" as const },
+        { label: state.expedition.active ? "遠征状況" : "遠征する", onClick: handlers.expeditionSelect, variant: "primary" as const },
         { label: "宿屋で休む", onClick: handlers.inn },
-        { label: "闘技場", onClick: handlers.arena },
         { label: "装備", onClick: handlers.equipment },
+        { label: "闘技場", onClick: handlers.arena },
         { label: "設定", onClick: handlers.settings },
+      ];
+    case "expeditionSelect": {
+      const selectedArea = expeditionAreas.find((item) => item.id === selectedAreaId) ?? expeditionAreas[0];
+      const canStart =
+        Boolean(state.player && selectedArea) &&
+        !state.expedition.active &&
+        state.player!.level >= selectedArea.minLevel &&
+        state.player!.stamina.current >= selectedArea.staminaCost;
+      return [
+        { label: "探索開始", onClick: handlers.startExpedition, variant: "primary" as const, disabled: !canStart },
+        { label: "街へ戻る", onClick: handlers.town },
+        { label: "装備", onClick: handlers.equipment },
+      ];
+    }
+    case "expeditionProgress": {
+      const active = state.expedition.active;
+      const ready = active ? now >= active.startedAt + active.durationMs : false;
+      return [
+        { label: ready ? "結果を確認" : "探索中", onClick: handlers.claimExpedition, variant: "primary" as const, disabled: !ready },
+        { label: "詳細ログ", onClick: handlers.expeditionLog },
+        { label: "街へ戻る", onClick: handlers.town },
+      ];
+    }
+    case "expeditionLog": {
+      const active = state.expedition.active;
+      const ready = active ? now >= active.startedAt + active.durationMs : false;
+      return [
+        { label: ready ? "結果を確認" : "遠征へ戻る", onClick: ready ? handlers.claimExpedition : handlers.expeditionSelect, variant: "primary" as const },
+        { label: "街へ戻る", onClick: handlers.town },
+        { label: "装備", onClick: handlers.equipment },
+      ];
+    }
+    case "expeditionResult":
+      return [
+        { label: "詳細を見る", onClick: handlers.expeditionDetail, variant: "primary" as const },
+        { label: "もう一度探索", onClick: handlers.repeatExpedition },
+        { label: "装備", onClick: handlers.equipment },
+        { label: "街へ戻る", onClick: handlers.town },
+      ];
+    case "expeditionDetail":
+      return [
+        { label: "結果へ戻る", onClick: handlers.expeditionResult, variant: "primary" as const },
+        { label: "街へ戻る", onClick: handlers.town },
+        { label: "装備", onClick: handlers.equipment },
       ];
     case "forest":
       return [
@@ -294,8 +417,7 @@ function AutoSummary({ auto, onOpenSettings }: AutoSummaryProps) {
   return (
     <div className="auto-summary">
       <span>
-        自動：探索{auto.explore ? "ON" : "OFF"} / 戦闘{auto.battle ? "ON" : "OFF"} / 回復
-        {auto.heal ? "ON" : "OFF"} / 装備{auto.equip ? "ON" : "OFF"}
+        遠征設定：装備{auto.equip ? "ON" : "OFF"} / 売却{auto.sell ? "ON" : "OFF"}
       </span>
       <button onClick={onOpenSettings} type="button">
         設定
@@ -316,6 +438,16 @@ function getEquipmentReturnLabel(previousScreen: string | undefined) {
       return "闘技場へ戻る";
     case "arenaResult":
       return "闘技場結果へ戻る";
+    case "expeditionSelect":
+      return "遠征選択へ戻る";
+    case "expeditionProgress":
+      return "遠征状況へ戻る";
+    case "expeditionLog":
+      return "遠征ログへ戻る";
+    case "expeditionResult":
+      return "遠征結果へ戻る";
+    case "expeditionDetail":
+      return "遠征詳細へ戻る";
     case "town":
     default:
       return "街へ戻る";
@@ -336,6 +468,16 @@ function getSettingsReturnLabel(previousScreen: string | undefined) {
       return "闘技場へ戻る";
     case "arenaResult":
       return "闘技場結果へ戻る";
+    case "expeditionSelect":
+      return "遠征選択へ戻る";
+    case "expeditionProgress":
+      return "遠征状況へ戻る";
+    case "expeditionLog":
+      return "遠征ログへ戻る";
+    case "expeditionResult":
+      return "遠征結果へ戻る";
+    case "expeditionDetail":
+      return "遠征詳細へ戻る";
     case "town":
     default:
       return "街へ戻る";
@@ -364,6 +506,16 @@ function getScreenTitle(screen: string) {
       return "闘技場";
     case "arenaResult":
       return "闘技場結果";
+    case "expeditionSelect":
+      return "遠征先選択";
+    case "expeditionProgress":
+      return "遠征中";
+    case "expeditionLog":
+      return "探索ログ";
+    case "expeditionResult":
+      return "遠征結果";
+    case "expeditionDetail":
+      return "遠征詳細";
     default:
       return undefined;
   }

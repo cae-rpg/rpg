@@ -1,4 +1,5 @@
 import { enemies } from "../data/enemies";
+import { getExpeditionArea } from "../data/expeditionAreas";
 import { forestTexts } from "../data/events";
 import {
   ARENA_TICKET_RECOVERY_INTERVAL_MS,
@@ -10,7 +11,21 @@ import {
 import { canRunAway, enemyAttackPlayer, getPlayerStats, resolveBattle } from "./battle";
 import { getEquipmentScore, getRarityLabel, getSellPrice, rollEquipment } from "./equipment";
 import { deleteSave, hasSavedGame, loadAutoSettings, saveAutoSettings, saveGame } from "./storage";
-import type { Action, ArenaState, AutoSettings, BattleResult, Equipment, GameState, Player, Screen, Toast } from "./types";
+import type {
+  Action,
+  ArenaState,
+  AutoSettings,
+  BattleResult,
+  Equipment,
+  ExpeditionBattleLog,
+  ExpeditionEventLog,
+  ExpeditionResult,
+  ExpeditionState,
+  GameState,
+  Player,
+  Screen,
+  Toast,
+} from "./types";
 
 export const innCost = 10;
 export const RECOVERY_INTERVAL_MS = 3 * 60 * 1000;
@@ -34,6 +49,7 @@ export function createInitialState(): GameState {
     hasSave: hasSavedGame(),
     auto: loadAutoSettings(initialAutoSettings),
     arena: createInitialArenaState(),
+    expedition: createInitialExpeditionState(),
   };
 }
 
@@ -63,6 +79,10 @@ function createInitialArenaState(): ArenaState {
     point: 0,
     selectedOpponentId: "rookie",
   };
+}
+
+function createInitialExpeditionState(): ExpeditionState {
+  return {};
 }
 
 export function createPlayer(name: string): Player {
@@ -132,6 +152,7 @@ export function gameReducer(rawState: GameState, action: Action): GameState {
         hasSave: hasSavedGame(),
         auto: { ...state.auto, stopReason: undefined },
         arena: createInitialArenaState(),
+        expedition: createInitialExpeditionState(),
       };
     }
     case "LOAD_GAME":
@@ -224,6 +245,76 @@ export function gameReducer(rawState: GameState, action: Action): GameState {
         battleResult: undefined,
         messages: ["闘技場に来ました。相手を選んで、腕試しをしましょう。"],
       }));
+    case "GO_EXPEDITION_SELECT":
+      if (state.screen !== "town" && state.screen !== "expeditionResult") {
+        return state;
+      }
+      return withPlayer(state, (player) => ({
+        ...state,
+        screen: state.expedition.active ? "expeditionProgress" : "expeditionSelect",
+        previousScreen: undefined,
+        player,
+        encounter: undefined,
+        battleResult: undefined,
+        messages: state.expedition.active
+          ? ["進行中の遠征があります。完了時間を確認しましょう。"]
+          : ["遠征先を選んでください。完了後にまとめて結果を確認できます。"],
+      }));
+    case "GO_EXPEDITION_PROGRESS":
+      if (!state.expedition.active) {
+        return state;
+      }
+      return {
+        ...state,
+        screen: "expeditionProgress",
+        previousScreen: undefined,
+        messages: ["遠征の進行状況を確認しています。"],
+      };
+    case "START_EXPEDITION":
+      return startExpedition(state, action.areaId);
+    case "CLAIM_EXPEDITION_RESULT":
+      return claimExpeditionResult(state);
+    case "GO_EXPEDITION_LOG":
+      if (!state.expedition.active) {
+        return state;
+      }
+      return {
+        ...state,
+        screen: "expeditionLog",
+        previousScreen: undefined,
+        messages: ["現在までの遠征ログです。"],
+      };
+    case "GO_EXPEDITION_RESULT":
+      if (!state.expedition.lastResult) {
+        return state;
+      }
+      return {
+        ...state,
+        screen: "expeditionResult",
+        previousScreen: undefined,
+        messages: ["直近の遠征結果です。"],
+      };
+    case "GO_EXPEDITION_DETAIL":
+      if (!state.expedition.lastResult) {
+        return state;
+      }
+      return {
+        ...state,
+        screen: "expeditionDetail",
+        previousScreen: undefined,
+        messages: ["遠征中の戦闘ログです。"],
+      };
+    case "REPEAT_EXPEDITION":
+      if (!state.expedition.lastResult) {
+        return state;
+      }
+      return startExpedition(state, state.expedition.lastResult.areaId);
+    case "KEEP_OVERFLOW_EQUIPMENT":
+      return keepOverflowEquipment(state, action.id);
+    case "SELL_OVERFLOW_EQUIPMENT":
+      return sellOverflowEquipment(state, action.id);
+    case "DISCARD_OVERFLOW_EQUIPMENT":
+      return discardOverflowEquipment(state, action.id);
     case "SELECT_NEXT_ARENA_OPPONENT":
       if (state.screen !== "arena") {
         return state;
@@ -297,6 +388,7 @@ export function gameReducer(rawState: GameState, action: Action): GameState {
         hasSave: false,
         auto: initialAutoSettings,
         arena: createInitialArenaState(),
+        expedition: createInitialExpeditionState(),
       };
     default:
       return state;
@@ -352,6 +444,286 @@ function fightArena(state: GameState): GameState {
       ? addToast(nextState, createToast("rare", `ランクアップ！ ${rankUp.beforeRank} → ${rankUp.afterRank}`, "闘技場での評価が上がりました。"))
       : nextState;
   });
+}
+
+function startExpedition(state: GameState, areaId: string): GameState {
+  return withPlayer(state, (player) => {
+    const area = getExpeditionArea(areaId);
+
+    if (state.expedition.active) {
+      return {
+        ...state,
+        screen: "expeditionProgress",
+        messages: ["すでに進行中の遠征があります。"],
+      };
+    }
+
+    if (player.level < area.minLevel) {
+      return {
+        ...state,
+        messages: [`${area.name}にはLv.${area.minLevel}から挑戦できます。`],
+      };
+    }
+
+    if (player.stamina.current < area.staminaCost) {
+      return {
+        ...state,
+        messages: [`スタミナが足りません。${area.name}にはスタミナ${area.staminaCost}が必要です。`],
+      };
+    }
+
+    const stats = getPlayerStats(player);
+    const shouldAutoHeal = state.auto.heal && player.hp < Math.floor(stats.maxHp * 0.7) && player.gold >= innCost;
+    const departingPlayer = shouldAutoHeal
+      ? {
+          ...player,
+          hp: stats.maxHp,
+          gold: player.gold - innCost,
+        }
+      : player;
+    const startedAt = Date.now();
+    const nextState: GameState = {
+      ...state,
+      screen: "expeditionProgress",
+      previousScreen: undefined,
+      player: {
+        ...departingPlayer,
+        stamina: {
+          ...departingPlayer.stamina,
+          current: departingPlayer.stamina.current - area.staminaCost,
+        },
+      },
+      expedition: {
+        ...state.expedition,
+        active: {
+          id: `${startedAt}-${Math.random().toString(36).slice(2)}`,
+          areaId: area.id,
+          startedAt,
+          durationMs: area.durationMs,
+          plannedLogs: createPlannedExpeditionLogs(area.id, startedAt),
+        },
+      },
+      encounter: undefined,
+      battleResult: undefined,
+      messages: [
+        ...(shouldAutoHeal ? [`出発前に宿屋で回復しました。${innCost}G支払いました。`] : []),
+        `${area.name}へ遠征を開始しました。完了後に結果を確認できます。`,
+      ],
+    };
+
+    saveGame(nextState);
+    return nextState;
+  });
+}
+
+function claimExpeditionResult(state: GameState): GameState {
+  if (!state.player || !state.expedition.active) {
+    return state;
+  }
+
+  const active = state.expedition.active;
+  const completedAt = active.startedAt + active.durationMs;
+
+  if (Date.now() < completedAt) {
+    return {
+      ...state,
+      screen: "expeditionProgress",
+      messages: ["遠征はまだ続いています。完了まで待ちましょう。"],
+    };
+  }
+
+  const generated = generateExpeditionResult(state, state.player, active.areaId, active.startedAt, completedAt);
+  let nextState: GameState = {
+    ...state,
+    screen: "expeditionResult",
+    previousScreen: undefined,
+    player: generated.player,
+    expedition: {
+      active: undefined,
+      lastResult: generated.result,
+    },
+    messages: [`${generated.result.areaName}の遠征が完了しました。`],
+  };
+
+  for (const levelUp of generated.result.levelUps) {
+    nextState = addToast(
+      nextState,
+      createToast(
+        "success",
+        `レベルアップ！ Lv.${levelUp.beforeLevel} → Lv.${levelUp.afterLevel}`,
+        `HP+${levelUp.hpGain} 攻+${levelUp.attackGain} 守+${levelUp.defenseGain}`,
+      ),
+    );
+  }
+
+  for (const equipment of generated.result.equipments) {
+    nextState = addEquipmentToast(nextState, equipment);
+  }
+
+  saveGame(nextState);
+  return nextState;
+}
+
+function generateExpeditionResult(
+  state: GameState,
+  initialPlayer: Player,
+  areaId: string,
+  startedAt: number,
+  completedAt: number,
+): { player: Player; result: ExpeditionResult } {
+  const area = getExpeditionArea(areaId);
+  const battleCount = randomInt(area.battleCountRange[0], area.battleCountRange[1]);
+  const battles: ExpeditionBattleLog[] = [];
+  const equipments: Equipment[] = [];
+  const overflowEquipments: Equipment[] = [];
+  const levelUps: ExpeditionResult["levelUps"] = [];
+  let player = initialPlayer;
+  let totalExp = 0;
+  let totalGold = 0;
+  let autoSoldGold = 0;
+  let defeated = false;
+
+  for (let index = 0; index < battleCount; index += 1) {
+    const baseEnemy = pick(area.enemyIds.map((enemyId) => enemies.find((enemy) => enemy.id === enemyId)).filter(Boolean) as typeof enemies);
+    const enemy = {
+      ...baseEnemy,
+      expReward: Math.max(1, Math.floor(baseEnemy.expReward * area.expMultiplier)),
+      goldReward: Math.max(1, Math.floor(baseEnemy.goldReward * area.goldMultiplier)),
+      treasureDropRate: Math.min(1, baseEnemy.treasureDropRate + area.treasureChance + area.rarityBonus),
+    };
+    const result = resolveBattle(player, enemy);
+    const areaResult: BattleResult = result.droppedEquipment
+      ? {
+          ...result,
+          droppedEquipment: rollEquipment(area.rarityBonus),
+        }
+      : result;
+    const applied = applyBattleResult(player, areaResult, state.auto.equip, state.auto.sell);
+    player = applied.player;
+    totalExp += applied.result.expGained;
+    totalGold += applied.result.goldGained;
+    autoSoldGold += applied.result.soldGold ?? 0;
+
+    if (applied.result.levelUp) {
+      levelUps.push(applied.result.levelUp);
+    }
+
+    if (applied.result.droppedEquipment) {
+      if (applied.result.equipmentAction === "bagFull") {
+        overflowEquipments.push(applied.result.droppedEquipment);
+      } else if (applied.result.equipmentAction !== "sold") {
+        equipments.push(applied.result.droppedEquipment);
+      }
+    }
+
+    battles.push({
+      enemyName: enemy.name,
+      outcome: applied.result.outcome,
+      turns: applied.result.turns,
+      damageDealt: applied.result.totalDamageToEnemy,
+      damageTaken: applied.result.totalDamageToPlayer,
+      expGained: applied.result.expGained,
+      goldGained: applied.result.goldGained,
+      droppedEquipment: applied.result.droppedEquipment,
+    });
+
+    if (applied.result.outcome === "defeat") {
+      defeated = true;
+      break;
+    }
+  }
+
+  const result: ExpeditionResult = {
+    areaId: area.id,
+    areaName: area.name,
+    startedAt,
+    completedAt,
+    outcome: defeated ? (battles.some((battle) => battle.outcome === "victory") ? "partial" : "failed") : "success",
+    battles,
+    totalExp,
+    totalGold,
+    autoSoldGold,
+    equipments,
+    overflowEquipments,
+    levelUps,
+    playerHpAfter: player.hp,
+  };
+
+  return { player, result };
+}
+
+function createPlannedExpeditionLogs(areaId: string, startedAt: number): ExpeditionEventLog[] {
+  const area = getExpeditionArea(areaId);
+  const battleCount = randomInt(area.battleCountRange[0], area.battleCountRange[1]);
+  const logs: ExpeditionEventLog[] = [
+    {
+      id: `${startedAt}-start`,
+      atMs: 0,
+      type: "start",
+      title: `${area.name}へ出発した`,
+      message: "装備と荷物を確かめ、静かに歩き出した。",
+    },
+  ];
+
+  const usableDuration = Math.max(1000, area.durationMs - 2000);
+  const step = Math.max(1000, Math.floor(usableDuration / Math.max(1, battleCount + 2)));
+
+  for (let index = 0; index < battleCount; index += 1) {
+    const enemy = pick(area.enemyIds.map((enemyId) => enemies.find((item) => item.id === enemyId)).filter(Boolean) as typeof enemies);
+    const encounterAt = Math.min(usableDuration, step * (index + 1));
+    const victoryAt = Math.min(usableDuration, encounterAt + Math.max(700, Math.floor(step * 0.25)));
+    const hasTreasure = Math.random() < Math.min(0.75, enemy.treasureDropRate + area.treasureChance);
+    const exp = Math.max(1, Math.floor(enemy.expReward * area.expMultiplier));
+    const gold = Math.max(1, Math.floor(enemy.goldReward * area.goldMultiplier));
+
+    logs.push({
+      id: `${startedAt}-battle-${index}`,
+      atMs: encounterAt,
+      type: "battle",
+      title: `${enemy.name}と遭遇した`,
+      message: "草むらの奥で気配が動いた。",
+    });
+    logs.push({
+      id: `${startedAt}-battle-result-${index}`,
+      atMs: victoryAt,
+      type: "battleResult",
+      title: `${enemy.name}に勝利した`,
+      details: [`EXP+${exp}`, `G+${gold}`],
+      rewardPreview: { exp, gold },
+    });
+
+    if (hasTreasure) {
+      const treasureAt = Math.min(usableDuration, victoryAt + Math.max(500, Math.floor(step * 0.15)));
+      const equipment = rollEquipment(area.rarityBonus);
+      logs.push({
+        id: `${startedAt}-treasure-${index}`,
+        atMs: treasureAt,
+        type: "treasure",
+        title: "宝箱を見つけた",
+        message: "古い木箱の中で何かが光った。",
+      });
+      logs.push({
+        id: `${startedAt}-equipment-${index}`,
+        atMs: Math.min(usableDuration, treasureAt + 500),
+        type: "equipment",
+        title: `${getRarityLabel(equipment.rarity)} ${equipment.name}を見つけた`,
+        rewardPreview: {
+          equipmentName: equipment.name,
+          rarity: equipment.rarity,
+        },
+      });
+    }
+  }
+
+  logs.push({
+    id: `${startedAt}-complete`,
+    atMs: area.durationMs,
+    type: "complete",
+    title: "探索が完了した",
+    message: "遠征隊が街へ戻ってきた。結果を確認できます。",
+  });
+
+  return logs.sort((a, b) => a.atMs - b.atMs);
 }
 
 function exploreForest(state: GameState): GameState {
@@ -438,17 +810,7 @@ function fightEncounter(state: GameState): GameState {
     return state;
   }
 
-  if (state.player.stamina.current <= 0) {
-    return stopAuto(state, "スタミナがなくなったため、自動探索を停止しました。");
-  }
-
-  const playerBeforeBattle = {
-    ...state.player,
-    stamina: {
-      ...state.player.stamina,
-      current: state.player.stamina.current - 1,
-    },
-  };
+  const playerBeforeBattle = state.player;
   const result = resolveBattle(playerBeforeBattle, state.encounter);
   const applied = applyBattleResult(playerBeforeBattle, result, state.auto.equip, state.auto.sell);
 
@@ -651,6 +1013,88 @@ function sellItem(state: GameState, id: string): GameState {
   });
 }
 
+function keepOverflowEquipment(state: GameState, id: string): GameState {
+  return withPlayer(state, (player) => {
+    const result = state.expedition.lastResult;
+    const item = result?.overflowEquipments.find((equipment) => equipment.id === id);
+    if (!result || !item) {
+      return state;
+    }
+
+    if (isInventoryFull(player)) {
+      return {
+        ...state,
+        messages: ["バッグに空きがありません。装備を売却してから持ち帰ってください。"],
+      };
+    }
+
+    return {
+      ...state,
+      player: {
+        ...player,
+        inventory: [item, ...player.inventory],
+      },
+      expedition: {
+        ...state.expedition,
+        lastResult: {
+          ...result,
+          equipments: [item, ...result.equipments],
+          overflowEquipments: result.overflowEquipments.filter((equipment) => equipment.id !== id),
+        },
+      },
+      messages: [`${item.name}を持ち帰りました。`],
+    };
+  });
+}
+
+function sellOverflowEquipment(state: GameState, id: string): GameState {
+  return withPlayer(state, (player) => {
+    const result = state.expedition.lastResult;
+    const item = result?.overflowEquipments.find((equipment) => equipment.id === id);
+    if (!result || !item) {
+      return state;
+    }
+
+    const sellPrice = getSellPrice(item);
+    return {
+      ...state,
+      player: {
+        ...player,
+        gold: player.gold + sellPrice,
+      },
+      expedition: {
+        ...state.expedition,
+        lastResult: {
+          ...result,
+          totalGold: result.totalGold + sellPrice,
+          overflowEquipments: result.overflowEquipments.filter((equipment) => equipment.id !== id),
+        },
+      },
+      messages: [`${item.name}を売却しました。+${sellPrice}G`],
+    };
+  });
+}
+
+function discardOverflowEquipment(state: GameState, id: string): GameState {
+  const result = state.expedition.lastResult;
+  const item = result?.overflowEquipments.find((equipment) => equipment.id === id);
+  if (!result || !item) {
+    return state;
+  }
+
+  return {
+    ...state,
+    expedition: {
+      ...state.expedition,
+      lastResult: {
+        ...result,
+        overflowEquipments: result.overflowEquipments.filter((equipment) => equipment.id !== id),
+      },
+    },
+    messages: [`${item.name}を破棄しました。`],
+  };
+}
+
 function autoStep(state: GameState): GameState {
   if (!state.auto.explore || !state.player || state.screen === "equipment" || state.screen === "settings") {
     return state;
@@ -658,10 +1102,6 @@ function autoStep(state: GameState): GameState {
 
   if (state.player.stamina.current <= 0) {
     return stopAuto(state, "スタミナがなくなったため、自動探索を停止しました。");
-  }
-
-  if (isInventoryFull(state.player)) {
-    return stopAuto(state, "バッグがいっぱいになったため、自動探索を停止しました。");
   }
 
   const hpRate = getHpRate(state.player);
@@ -825,7 +1265,28 @@ function normalizeGameState(state: GameState): GameState {
     },
     player: state.player ? normalizePlayer(state.player) : undefined,
     arena: normalizeArenaState(state.arena),
+    expedition: normalizeExpeditionState(state.expedition),
     auto: normalizeAutoSettings(state.auto),
+  };
+}
+
+function normalizeExpeditionState(expedition?: Partial<ExpeditionState>): ExpeditionState {
+  return {
+    ...createInitialExpeditionState(),
+    ...expedition,
+    active: expedition?.active
+      ? {
+          ...expedition.active,
+          plannedLogs: expedition.active.plannedLogs ?? createPlannedExpeditionLogs(expedition.active.areaId, expedition.active.startedAt),
+        }
+      : undefined,
+    lastResult: expedition?.lastResult
+      ? {
+          ...expedition.lastResult,
+          autoSoldGold: expedition.lastResult.autoSoldGold ?? 0,
+          overflowEquipments: expedition.lastResult.overflowEquipments ?? [],
+        }
+      : undefined,
   };
 }
 

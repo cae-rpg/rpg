@@ -6,17 +6,15 @@ type Props = {
 };
 
 const autoItems: { key: AutoToggleKey; label: string }[] = [
-  { key: "explore", label: "自動探索" },
-  { key: "battle", label: "戦闘" },
-  { key: "heal", label: "回復" },
-  { key: "equip", label: "装備" },
-  { key: "sell", label: "売却" },
+  { key: "heal", label: "出発前自動回復" },
+  { key: "equip", label: "探索結果で自動装備" },
+  { key: "sell", label: "探索結果で自動売却" },
 ];
 
 export function AutoControls({ auto, onToggle }: Props) {
   return (
     <section className="auto-panel" aria-label="自動設定">
-      <div className="auto-panel-title">Auto Settings</div>
+      <div className="auto-panel-title">Expedition Settings</div>
       <div className="auto-buttons">
         {autoItems.map((item) => (
           <button

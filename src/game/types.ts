@@ -10,7 +10,12 @@ export type Screen =
   | "equipment"
   | "settings"
   | "arena"
-  | "arenaResult";
+  | "arenaResult"
+  | "expeditionSelect"
+  | "expeditionProgress"
+  | "expeditionLog"
+  | "expeditionResult"
+  | "expeditionDetail";
 
 export type ArenaRank = "E" | "D" | "C" | "B" | "A" | "S";
 
@@ -126,6 +131,87 @@ export type ArenaState = {
   lastResult?: ArenaResult;
 };
 
+export type ExpeditionArea = {
+  id: string;
+  name: string;
+  description: string;
+  durationMs: number;
+  staminaCost: number;
+  minLevel: number;
+  enemyIds: string[];
+  battleCountRange: [number, number];
+  goldMultiplier: number;
+  expMultiplier: number;
+  treasureChance: number;
+  rarityBonus: number;
+};
+
+export type ActiveExpedition = {
+  id: string;
+  areaId: string;
+  startedAt: number;
+  durationMs: number;
+  plannedLogs: ExpeditionEventLog[];
+};
+
+export type LevelUpResult = NonNullable<BattleResult["levelUp"]>;
+
+export type ExpeditionEventLog = {
+  id: string;
+  atMs: number;
+  type:
+    | "start"
+    | "move"
+    | "floor"
+    | "battle"
+    | "battleResult"
+    | "treasure"
+    | "equipment"
+    | "levelUp"
+    | "complete";
+  title: string;
+  message?: string;
+  details?: string[];
+  rewardPreview?: {
+    exp?: number;
+    gold?: number;
+    equipmentName?: string;
+    rarity?: string;
+  };
+};
+
+export type ExpeditionBattleLog = {
+  enemyName: string;
+  outcome: "victory" | "defeat";
+  turns: number;
+  damageDealt: number;
+  damageTaken: number;
+  expGained: number;
+  goldGained: number;
+  droppedEquipment?: Equipment;
+};
+
+export type ExpeditionResult = {
+  areaId: string;
+  areaName: string;
+  startedAt: number;
+  completedAt: number;
+  outcome: "success" | "failed" | "partial";
+  battles: ExpeditionBattleLog[];
+  totalExp: number;
+  totalGold: number;
+  autoSoldGold: number;
+  equipments: Equipment[];
+  overflowEquipments: Equipment[];
+  levelUps: LevelUpResult[];
+  playerHpAfter: number;
+};
+
+export type ExpeditionState = {
+  active?: ActiveExpedition;
+  lastResult?: ExpeditionResult;
+};
+
 export type GameStateMeta = {
   version: number;
   client: "browser-beta";
@@ -166,6 +252,7 @@ export type GameState = {
   encounter?: Enemy;
   battleResult?: BattleResult;
   arena: ArenaState;
+  expedition: ExpeditionState;
   messages: string[];
   hasSave: boolean;
   auto: AutoSettings;
@@ -201,6 +288,17 @@ export type Action =
   | { type: "SELECT_NEXT_ARENA_OPPONENT" }
   | { type: "FIGHT_ARENA" }
   | { type: "ARENA_REMATCH" }
+  | { type: "GO_EXPEDITION_SELECT" }
+  | { type: "GO_EXPEDITION_PROGRESS" }
+  | { type: "START_EXPEDITION"; areaId: string }
+  | { type: "CLAIM_EXPEDITION_RESULT" }
+  | { type: "GO_EXPEDITION_LOG" }
+  | { type: "GO_EXPEDITION_RESULT" }
+  | { type: "GO_EXPEDITION_DETAIL" }
+  | { type: "REPEAT_EXPEDITION" }
+  | { type: "KEEP_OVERFLOW_EQUIPMENT"; id: string }
+  | { type: "SELL_OVERFLOW_EQUIPMENT"; id: string }
+  | { type: "DISCARD_OVERFLOW_EQUIPMENT"; id: string }
   | { type: "EQUIP_ITEM"; id: string }
   | { type: "SELL_ITEM"; id: string }
   | { type: "SAVE_GAME" }

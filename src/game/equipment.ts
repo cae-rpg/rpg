@@ -41,8 +41,8 @@ export function getSellPrice(equipment: Equipment) {
   return Math.max(1, Math.floor(getEquipmentScore(equipment) / 2) + rarityBonus[equipment.rarity]);
 }
 
-export function rollEquipment(): Equipment {
-  const rarity = rollRarity();
+export function rollEquipment(rarityBonus = 0): Equipment {
+  const rarity = rollRarity(rarityBonus);
   const type: EquipmentType = Math.random() < 0.5 ? "weapon" : "armor";
   const baseName = pick(type === "weapon" ? weaponNames : armorNames);
   const name = `${pick(prefixes)}${baseName}`;
@@ -59,11 +59,18 @@ export function rollEquipment(): Equipment {
   };
 }
 
-function rollRarity(): Rarity {
+function rollRarity(rarityBonus = 0): Rarity {
+  const bonus = Math.max(0, Math.min(0.25, rarityBonus));
+  const adjustedRates: Record<Rarity, number> = {
+    common: Math.max(0.1, rarityRates.common - bonus),
+    rare: rarityRates.rare + bonus * 0.55,
+    epic: rarityRates.epic + bonus * 0.35,
+    legendary: rarityRates.legendary + bonus * 0.1,
+  };
   const roll = Math.random();
   let cursor = 0;
 
-  for (const [rarity, rate] of Object.entries(rarityRates) as [Rarity, number][]) {
+  for (const [rarity, rate] of Object.entries(adjustedRates) as [Rarity, number][]) {
     cursor += rate;
     if (roll <= cursor) {
       return rarity;
