@@ -15,7 +15,7 @@ export function ExpeditionResultView({ onDiscardOverflow, onKeepOverflow, onSell
   return (
     <section className="result-panel">
       <div className="result-heading">探索完了</div>
-      <p className="arena-result-opponent">{result.areaName} / {getOutcomeLabel(result.outcome)}</p>
+      <p className="result-subtitle">{result.areaName} / {getOutcomeLabel(result.outcome)}</p>
       <div className="result-summary">
         <span><small>戦闘</small>{result.battles.length}</span>
         <span><small>勝利</small>{victories}</span>

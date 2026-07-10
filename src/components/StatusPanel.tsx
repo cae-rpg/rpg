@@ -1,12 +1,11 @@
 import { getPlayerStats } from "../game/battle";
-import type { ArenaState, Player } from "../game/types";
+import type { Player } from "../game/types";
 
 type Props = {
-  arena?: ArenaState;
   player?: Player;
 };
 
-export function StatusPanel({ arena, player }: Props) {
+export function StatusPanel({ player }: Props) {
   if (!player) {
     return (
       <section className="status-panel">
@@ -31,7 +30,6 @@ export function StatusPanel({ arena, player }: Props) {
         <StatPill label="防御" value={stats.defense} />
         <StatPill label="G" value={player.gold} />
         <StatPill label="スタミナ" value={`${player.stamina.current}/${player.stamina.max}`} />
-        {arena && <StatPill label="闘券" value={`${arena.tickets.current}/${arena.tickets.max}`} />}
         <StatPill label="バッグ" value={`${player.inventory.length}/${player.inventoryLimit}`} />
       </div>
       <div className="status-bars">

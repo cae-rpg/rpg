@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ActionFooter, type ActionChoice } from "./components/ActionFooter";
 import { AutoControls } from "./components/AutoControls";
-import { ArenaResultPanel } from "./components/ArenaResultPanel";
-import { ArenaView } from "./components/ArenaView";
 import { BattleResultPanel } from "./components/BattleResultPanel";
 import { BattleView } from "./components/BattleView";
 import { EquipmentList } from "./components/EquipmentList";
@@ -16,7 +14,7 @@ import { TextWindow } from "./components/TextWindow";
 import { ToastContainer } from "./components/ToastContainer";
 import { expeditionAreas } from "./data/expeditionAreas";
 import { innCost, createInitialState, gameReducer } from "./game/reducer";
-import { loadGame } from "./game/storage";
+import { loadGame, saveGame } from "./game/storage";
 import type { Action, GameState } from "./game/types";
 
 function App() {
@@ -68,6 +66,20 @@ function App() {
     };
   }, [state.screen]);
 
+  useEffect(() => {
+    if (!state.player) {
+      return;
+    }
+
+    const timerId = window.setTimeout(() => {
+      saveGame(state);
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [state]);
+
   const runAction = (actionName: string, action: Action, options?: { processing?: boolean }) => {
     const shouldProcess = options?.processing ?? true;
     if (shouldProcess) {
@@ -118,13 +130,8 @@ function App() {
     closeEquipment: () => runAction("CLOSE_EQUIPMENT", { type: "CLOSE_EQUIPMENT" }),
     settings: () => runAction("OPEN_SETTINGS", { type: "OPEN_SETTINGS" }),
     closeSettings: () => runAction("CLOSE_SETTINGS", { type: "CLOSE_SETTINGS" }),
-    arena: () => runAction("GO_ARENA", { type: "GO_ARENA" }),
-    arenaFight: () => runAction("FIGHT_ARENA", { type: "FIGHT_ARENA" }),
-    arenaNext: () => runAction("SELECT_NEXT_ARENA_OPPONENT", { type: "SELECT_NEXT_ARENA_OPPONENT" }),
-    arenaRematch: () => runAction("ARENA_REMATCH", { type: "ARENA_REMATCH" }),
-    save: () => runAction("SAVE_GAME", { type: "SAVE_GAME" }),
     reset: () => {
-      if (window.confirm("セーブデータを削除します。よろしいですか？")) {
+      if (window.confirm("本当にセーブデータを削除しますか？\nこの操作は取り消せません。")) {
         runAction("RESET_GAME", { type: "RESET_GAME" });
       }
     },
@@ -133,7 +140,7 @@ function App() {
 
   return (
     <main className="app-shell">
-      <StatusPanel arena={state.arena} player={state.player} />
+      <StatusPanel player={state.player} />
       <TextWindow
         className={state.screen === "equipment" ? "equipment-window" : undefined}
         messages={state.messages}
@@ -143,8 +150,6 @@ function App() {
           state.screen !== "title" &&
           state.screen !== "equipment" &&
           state.screen !== "settings" &&
-          state.screen !== "arena" &&
-          state.screen !== "arenaResult" &&
           state.screen !== "town" &&
           !state.screen.startsWith("expedition") && (
             <AutoSummary auto={state.auto} onOpenSettings={() => dispatch({ type: "OPEN_SETTINGS" })} />
@@ -172,12 +177,6 @@ function App() {
 
         {state.screen === "battleResult" && state.battleResult && (
           <BattleResultPanel result={state.battleResult} />
-        )}
-
-        {state.screen === "arena" && <ArenaView arena={state.arena} />}
-
-        {state.screen === "arenaResult" && state.arena.lastResult && (
-          <ArenaResultPanel result={state.arena.lastResult} />
         )}
 
         {state.screen === "expeditionSelect" && (
@@ -256,11 +255,6 @@ type Handlers = {
   closeEquipment: () => void;
   settings: () => void;
   closeSettings: () => void;
-  arena: () => void;
-  arenaFight: () => void;
-  arenaNext: () => void;
-  arenaRematch: () => void;
-  save: () => void;
   reset: () => void;
 };
 
@@ -281,7 +275,6 @@ function buildChoices(
         { label: state.expedition.active ? "遠征状況" : "遠征する", onClick: handlers.expeditionSelect, variant: "primary" as const },
         { label: "宿屋で休む", onClick: handlers.inn },
         { label: "装備", onClick: handlers.equipment },
-        { label: "闘技場", onClick: handlers.arena },
         { label: "設定", onClick: handlers.settings },
       ];
     case "expeditionSelect": {
@@ -349,30 +342,6 @@ function buildChoices(
         { label: "装備", onClick: handlers.equipment },
         { label: "設定", onClick: handlers.settings },
       ];
-    case "arena":
-      return [
-        {
-          label: state.arena.tickets.current > 0 ? "戦う" : "チケットなし",
-          onClick: handlers.arenaFight,
-          variant: "primary" as const,
-          disabled: state.arena.tickets.current <= 0,
-        },
-        { label: "相手を変える", onClick: handlers.arenaNext },
-        { label: "街へ戻る", onClick: handlers.town },
-        { label: "装備", onClick: handlers.equipment },
-      ];
-    case "arenaResult":
-      return [
-        {
-          label: state.arena.tickets.current > 0 ? "もう一度戦う" : "チケットなし",
-          onClick: handlers.arenaRematch,
-          variant: "primary" as const,
-          disabled: state.arena.tickets.current <= 0,
-        },
-        { label: "闘技場へ戻る", onClick: handlers.arena },
-        { label: "街へ戻る", onClick: handlers.town },
-        { label: "装備", onClick: handlers.equipment },
-      ];
     case "inn":
       return [
         { label: "泊まる", onClick: handlers.rest, variant: "primary" as const },
@@ -385,7 +354,6 @@ function buildChoices(
     case "settings":
       return [
         { label: getSettingsReturnLabel(state.previousScreen), onClick: handlers.closeSettings, variant: "primary" as const },
-        { label: "セーブ", onClick: handlers.save },
         { label: "データリセット", onClick: handlers.reset, variant: "danger" as const },
       ];
     default:
@@ -434,10 +402,6 @@ function getEquipmentReturnLabel(previousScreen: string | undefined) {
       return "敵遭遇へ戻る";
     case "battleResult":
       return "戦闘結果へ戻る";
-    case "arena":
-      return "闘技場へ戻る";
-    case "arenaResult":
-      return "闘技場結果へ戻る";
     case "expeditionSelect":
       return "遠征選択へ戻る";
     case "expeditionProgress":
@@ -464,10 +428,6 @@ function getSettingsReturnLabel(previousScreen: string | undefined) {
       return "戦闘結果へ戻る";
     case "equipment":
       return "装備へ戻る";
-    case "arena":
-      return "闘技場へ戻る";
-    case "arenaResult":
-      return "闘技場結果へ戻る";
     case "expeditionSelect":
       return "遠征選択へ戻る";
     case "expeditionProgress":
@@ -502,10 +462,6 @@ function getScreenTitle(screen: string) {
       return "装備";
     case "settings":
       return "設定";
-    case "arena":
-      return "闘技場";
-    case "arenaResult":
-      return "闘技場結果";
     case "expeditionSelect":
       return "遠征先選択";
     case "expeditionProgress":

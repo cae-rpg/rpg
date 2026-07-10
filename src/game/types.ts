@@ -9,15 +9,11 @@ export type Screen =
   | "inn"
   | "equipment"
   | "settings"
-  | "arena"
-  | "arenaResult"
   | "expeditionSelect"
   | "expeditionProgress"
   | "expeditionLog"
   | "expeditionResult"
   | "expeditionDetail";
-
-export type ArenaRank = "E" | "D" | "C" | "B" | "A" | "S";
 
 export type Equipment = {
   id: string;
@@ -82,53 +78,6 @@ export type BattleResult = {
     attackGain: number;
     defenseGain: number;
   };
-};
-
-export type ArenaFighter = {
-  id: string;
-  name: string;
-  level: number;
-  hp: number;
-  attack: number;
-  defense: number;
-  rank?: ArenaRank;
-  source: "cpu" | "player";
-};
-
-export type ArenaOpponent = ArenaFighter & {
-  rank: ArenaRank;
-  rewardGold: number;
-  rewardArenaPoint: number;
-  rewardRankPoint: number;
-};
-
-export type ArenaResult = {
-  outcome: "victory" | "defeat";
-  opponentName: string;
-  turns: number;
-  totalDamageToOpponent: number;
-  totalDamageToPlayer: number;
-  remainingPlayerHp: number;
-  goldGained: number;
-  arenaPointGained: number;
-  rankPointGained: number;
-  rankUp?: {
-    beforeRank: ArenaRank;
-    afterRank: ArenaRank;
-  };
-};
-
-export type ArenaState = {
-  tickets: {
-    current: number;
-    max: number;
-    lastRecoveredAt: number;
-  };
-  rank: ArenaRank;
-  rankPoint: number;
-  point: number;
-  selectedOpponentId: string;
-  lastResult?: ArenaResult;
 };
 
 export type ExpeditionArea = {
@@ -251,7 +200,6 @@ export type GameState = {
   player?: Player;
   encounter?: Enemy;
   battleResult?: BattleResult;
-  arena: ArenaState;
   expedition: ExpeditionState;
   messages: string[];
   hasSave: boolean;
@@ -284,10 +232,6 @@ export type Action =
   | { type: "CLOSE_EQUIPMENT" }
   | { type: "OPEN_SETTINGS" }
   | { type: "CLOSE_SETTINGS" }
-  | { type: "GO_ARENA" }
-  | { type: "SELECT_NEXT_ARENA_OPPONENT" }
-  | { type: "FIGHT_ARENA" }
-  | { type: "ARENA_REMATCH" }
   | { type: "GO_EXPEDITION_SELECT" }
   | { type: "GO_EXPEDITION_PROGRESS" }
   | { type: "START_EXPEDITION"; areaId: string }
@@ -301,5 +245,4 @@ export type Action =
   | { type: "DISCARD_OVERFLOW_EQUIPMENT"; id: string }
   | { type: "EQUIP_ITEM"; id: string }
   | { type: "SELL_ITEM"; id: string }
-  | { type: "SAVE_GAME" }
   | { type: "RESET_GAME" };

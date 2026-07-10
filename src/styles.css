@@ -288,8 +288,6 @@ button:disabled {
 
 .auto-panel,
 .battle-box,
-.arena-panel,
-.arena-opponent-card,
 .expedition-panel,
 .expedition-card,
 .expedition-log-card,
@@ -449,8 +447,6 @@ button:disabled {
 }
 
 .enemy-stats span,
-.arena-status-grid span,
-.arena-opponent-stats span,
 .expedition-info-grid span,
 .result-summary span,
 .reward-box div {
@@ -468,7 +464,6 @@ button:disabled {
 }
 
 .enemy-stats small,
-.arena-status-grid small,
 .expedition-info-grid small,
 .result-summary small,
 .reward-box small {
@@ -477,67 +472,8 @@ button:disabled {
   font-weight: 800;
 }
 
-.arena-panel {
-  display: grid;
-  gap: 12px;
-  border: 1px solid rgba(255, 216, 90, 0.28);
-  padding: 12px;
-  background: var(--panel-soft);
-}
-
-.arena-status-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.arena-opponent-card {
-  display: grid;
-  gap: 10px;
-  border: 1px solid rgba(88, 167, 255, 0.24);
-  padding: 12px;
-  background: linear-gradient(180deg, rgba(16, 31, 58, 0.9), rgba(9, 17, 33, 0.92));
-}
-
-.arena-opponent-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.arena-opponent-head small,
-.arena-result-opponent {
+.result-subtitle {
   color: var(--muted);
-}
-
-.arena-opponent-head strong {
-  display: block;
-  color: var(--gold);
-  font-size: 1.15rem;
-  font-weight: 950;
-  line-height: 1.25;
-}
-
-.arena-opponent-head span {
-  border: 1px solid rgba(255, 216, 90, 0.4);
-  border-radius: 999px;
-  padding: 4px 9px;
-  color: var(--gold);
-  background: rgba(255, 216, 90, 0.08);
-  font-size: 0.78rem;
-  font-weight: 900;
-  white-space: nowrap;
-}
-
-.arena-opponent-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.arena-opponent-card p,
-.arena-result-opponent {
   margin: 0;
 }
 
@@ -1055,8 +991,6 @@ button:disabled {
   }
 
   .equipment-item.has-action,
-  .arena-status-grid,
-  .arena-opponent-stats,
   .expedition-info-grid,
   .result-summary,
   .reward-box {

@@ -82,11 +82,10 @@ export function saveGame(state: GameState) {
       savedAt: Date.now(),
     },
     ui: {
-      ...state.ui,
       isProcessing: false,
       toasts: [],
     },
-    screen: "town",
+    screen: state.expedition.active ? "expeditionProgress" : "town",
     previousScreen: undefined,
     encounter: undefined,
     battleResult: undefined,
@@ -95,13 +94,13 @@ export function saveGame(state: GameState) {
       explore: false,
     },
     hasSave: true,
-    messages: ["街でセーブしました。"],
+    messages: ["自動保存しました。"],
   };
   localStorage.setItem(SAVE_KEY, JSON.stringify(safeState));
   saveAutoSettings(safeState.auto);
 }
 
-export function deleteSave() {
+export function clearSave() {
   localStorage.removeItem(SAVE_KEY);
   localStorage.removeItem(AUTO_SETTINGS_KEY);
 }

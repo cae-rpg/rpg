@@ -1,19 +1,11 @@
 import { enemies } from "../data/enemies";
 import { getExpeditionArea } from "../data/expeditionAreas";
 import { forestTexts } from "../data/events";
-import {
-  ARENA_TICKET_RECOVERY_INTERVAL_MS,
-  applyArenaRank,
-  getArenaOpponent,
-  getNextArenaOpponentId,
-  resolveArenaBattle,
-} from "./arena";
 import { canRunAway, enemyAttackPlayer, getPlayerStats, resolveBattle } from "./battle";
 import { getEquipmentScore, getRarityLabel, getSellPrice, rollEquipment } from "./equipment";
-import { deleteSave, hasSavedGame, loadAutoSettings, saveAutoSettings, saveGame } from "./storage";
+import { clearSave, hasSavedGame, loadAutoSettings, saveAutoSettings, saveGame } from "./storage";
 import type {
   Action,
-  ArenaState,
   AutoSettings,
   BattleResult,
   Equipment,
@@ -48,7 +40,6 @@ export function createInitialState(): GameState {
     messages: ["ぽちぽち勇者と宝箱の森"],
     hasSave: hasSavedGame(),
     auto: loadAutoSettings(initialAutoSettings),
-    arena: createInitialArenaState(),
     expedition: createInitialExpeditionState(),
   };
 }
@@ -64,20 +55,6 @@ function createGameStateMeta() {
   return {
     version: GAME_STATE_VERSION,
     client: "browser-beta" as const,
-  };
-}
-
-function createInitialArenaState(): ArenaState {
-  return {
-    tickets: {
-      current: 3,
-      max: 3,
-      lastRecoveredAt: Date.now(),
-    },
-    rank: "E",
-    rankPoint: 0,
-    point: 0,
-    selectedOpponentId: "rookie",
   };
 }
 
@@ -108,7 +85,7 @@ export function createPlayer(name: string): Player {
 }
 
 export function gameReducer(rawState: GameState, action: Action): GameState {
-  const state = recoverArenaTickets(recoverStamina(normalizeGameState(rawState)));
+  const state = recoverStamina(normalizeGameState(rawState));
 
   switch (action.type) {
     case "SET_PROCESSING":
@@ -151,12 +128,11 @@ export function gameReducer(rawState: GameState, action: Action): GameState {
         ],
         hasSave: hasSavedGame(),
         auto: { ...state.auto, stopReason: undefined },
-        arena: createInitialArenaState(),
         expedition: createInitialExpeditionState(),
       };
     }
     case "LOAD_GAME":
-      return recoverArenaTickets(recoverStamina(normalizeGameState(action.state)));
+      return recoverStamina(normalizeGameState(action.state));
     case "GO_TOWN":
       return withPlayer(state, (player) => ({
         ...state,
@@ -232,19 +208,6 @@ export function gameReducer(rawState: GameState, action: Action): GameState {
         return state;
       }
       return restInn(state);
-    case "GO_ARENA":
-      if (state.screen !== "town") {
-        return state;
-      }
-      return withPlayer(state, (player) => ({
-        ...state,
-        screen: "arena",
-        previousScreen: undefined,
-        player,
-        encounter: undefined,
-        battleResult: undefined,
-        messages: ["闘技場に来ました。相手を選んで、腕試しをしましょう。"],
-      }));
     case "GO_EXPEDITION_SELECT":
       if (state.screen !== "town" && state.screen !== "expeditionResult") {
         return state;
@@ -315,32 +278,6 @@ export function gameReducer(rawState: GameState, action: Action): GameState {
       return sellOverflowEquipment(state, action.id);
     case "DISCARD_OVERFLOW_EQUIPMENT":
       return discardOverflowEquipment(state, action.id);
-    case "SELECT_NEXT_ARENA_OPPONENT":
-      if (state.screen !== "arena") {
-        return state;
-      }
-      return {
-        ...state,
-        arena: {
-          ...state.arena,
-          selectedOpponentId: getNextArenaOpponentId(state.arena.selectedOpponentId),
-        },
-        messages: ["対戦相手を変更しました。"],
-      };
-    case "FIGHT_ARENA":
-      if (state.screen !== "arena") {
-        return state;
-      }
-      return fightArena(state);
-    case "ARENA_REMATCH":
-      if (state.screen !== "arenaResult") {
-        return state;
-      }
-      return fightArena({
-        ...state,
-        screen: "arena",
-        messages: state.messages,
-      });
     case "OPEN_EQUIPMENT":
       return withPlayer(state, (player) => ({
         ...state,
@@ -375,11 +312,8 @@ export function gameReducer(rawState: GameState, action: Action): GameState {
       return equipItem(state, action.id);
     case "SELL_ITEM":
       return sellItem(state, action.id);
-    case "SAVE_GAME":
-      saveGame(state);
-      return { ...state, hasSave: true, messages: ["セーブしました。"] };
     case "RESET_GAME":
-      deleteSave();
+      clearSave();
       return {
         meta: createGameStateMeta(),
         ui: createUiState(),
@@ -387,63 +321,11 @@ export function gameReducer(rawState: GameState, action: Action): GameState {
         messages: ["セーブデータを削除しました。"],
         hasSave: false,
         auto: initialAutoSettings,
-        arena: createInitialArenaState(),
         expedition: createInitialExpeditionState(),
       };
     default:
       return state;
   }
-}
-
-function fightArena(state: GameState): GameState {
-  return withPlayer(state, (player) => {
-    if (state.arena.tickets.current <= 0) {
-      return {
-        ...state,
-        player,
-        messages: ["闘技場チケットがありません。回復を待ちましょう。"],
-      };
-    }
-
-    const opponent = getArenaOpponent(state.arena.selectedOpponentId);
-    const result = resolveArenaBattle(player, opponent);
-    const nextRankPoint = state.arena.rankPoint + result.rankPointGained;
-    const nextRank = applyArenaRank(state.arena.rank, nextRankPoint);
-    const rankUp = nextRank !== state.arena.rank
-      ? { beforeRank: state.arena.rank, afterRank: nextRank }
-      : undefined;
-    const nextResult = rankUp ? { ...result, rankUp } : result;
-    const nextState: GameState = {
-      ...state,
-      screen: "arenaResult",
-      previousScreen: undefined,
-      player: {
-        ...player,
-        hp: nextResult.remainingPlayerHp,
-        gold: player.gold + nextResult.goldGained,
-      },
-      arena: {
-        ...state.arena,
-        tickets: {
-          ...state.arena.tickets,
-          current: Math.max(0, state.arena.tickets.current - 1),
-        },
-        rank: nextRank,
-        rankPoint: nextRankPoint,
-        point: state.arena.point + nextResult.arenaPointGained,
-        lastResult: nextResult,
-      },
-      messages: [
-        nextResult.outcome === "victory"
-          ? `${opponent.name}に勝利しました！`
-          : `${opponent.name}に敗北しました。`,
-      ],
-    };
-
-    return rankUp
-      ? addToast(nextState, createToast("rare", `ランクアップ！ ${rankUp.beforeRank} → ${rankUp.afterRank}`, "闘技場での評価が上がりました。"))
-      : nextState;
-  });
 }
 
 function startExpedition(state: GameState, areaId: string): GameState {
@@ -1264,7 +1146,6 @@ function normalizeGameState(state: GameState): GameState {
       toasts: state.ui?.toasts ?? [],
     },
     player: state.player ? normalizePlayer(state.player) : undefined,
-    arena: normalizeArenaState(state.arena),
     expedition: normalizeExpeditionState(state.expedition),
     auto: normalizeAutoSettings(state.auto),
   };
@@ -1361,19 +1242,6 @@ function createToast(type: Toast["type"], title: string, message?: string): Toas
   };
 }
 
-function normalizeArenaState(arena?: Partial<ArenaState>): ArenaState {
-  const defaults = createInitialArenaState();
-  return {
-    ...defaults,
-    ...arena,
-    tickets: {
-      ...defaults.tickets,
-      ...arena?.tickets,
-    },
-    selectedOpponentId: arena?.selectedOpponentId ?? defaults.selectedOpponentId,
-  };
-}
-
 function normalizePlayer(player: Player): Player {
   return {
     ...player,
@@ -1426,47 +1294,6 @@ function recoverStamina(state: GameState): GameState {
       ...state.player,
       stamina: {
         ...stamina,
-        current: nextCurrent,
-        lastRecoveredAt: nextLastRecoveredAt,
-      },
-    },
-  };
-}
-
-function recoverArenaTickets(state: GameState): GameState {
-  const tickets = state.arena.tickets;
-  if (tickets.current >= tickets.max) {
-    return {
-      ...state,
-      arena: {
-        ...state.arena,
-        tickets: {
-          ...tickets,
-          current: tickets.max,
-          lastRecoveredAt: Date.now(),
-        },
-      },
-    };
-  }
-
-  const now = Date.now();
-  const elapsed = now - tickets.lastRecoveredAt;
-  const recoverCount = Math.floor(elapsed / ARENA_TICKET_RECOVERY_INTERVAL_MS);
-
-  if (recoverCount <= 0) {
-    return state;
-  }
-
-  const nextCurrent = Math.min(tickets.max, tickets.current + recoverCount);
-  const nextLastRecoveredAt =
-    nextCurrent >= tickets.max ? now : tickets.lastRecoveredAt + recoverCount * ARENA_TICKET_RECOVERY_INTERVAL_MS;
-
-  return {
-    ...state,
-    arena: {
-      ...state.arena,
-      tickets: {
-        ...tickets,
         current: nextCurrent,
         lastRecoveredAt: nextLastRecoveredAt,
       },
