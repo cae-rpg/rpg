@@ -37,7 +37,7 @@ export function createInitialState(): GameState {
     meta: createGameStateMeta(),
     ui: createUiState(),
     screen: "title",
-    messages: ["ぽちぽち勇者と宝箱の森"],
+    messages: ["てのひら遠征記"],
     hasSave: hasSavedGame(),
     auto: loadAutoSettings(initialAutoSettings),
     expedition: createInitialExpeditionState(),

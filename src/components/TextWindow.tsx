@@ -12,7 +12,6 @@ export function TextWindow({ messages, title, children, className }: Props) {
     <section className={`text-window${className ? ` ${className}` : ""}`}>
       {title && (
         <header className="main-card-header">
-          <span className="main-card-kicker">Now</span>
           <h1>{title}</h1>
         </header>
       )}

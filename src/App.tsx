@@ -447,7 +447,7 @@ function getSettingsReturnLabel(previousScreen: string | undefined) {
 function getScreenTitle(screen: string) {
   switch (screen) {
     case "title":
-      return "ぽちぽち勇者と宝箱の森";
+      return "てのひら遠征記";
     case "town":
       return "街";
     case "forest":

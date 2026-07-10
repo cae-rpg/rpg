@@ -9,7 +9,7 @@ export function StatusPanel({ player }: Props) {
   if (!player) {
     return (
       <section className="status-panel">
-        <div className="brand">ぽちぽち勇者と宝箱の森</div>
+        <div className="brand">てのひら遠征記</div>
       </section>
     );
   }
